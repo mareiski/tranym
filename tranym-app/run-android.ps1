@@ -98,12 +98,14 @@ if ($photonMode -eq "dev") {
   }
 
   $buildOutput = Join-Path $photonRoot "build"
-  $androidEntryCandidates = @((Join-Path $buildOutput "start.html.html"), (Join-Path $buildOutput "start.html\index.html"), (Join-Path $buildOutput "start.html"))
+  $androidEntryCandidates = @((Join-Path $buildOutput "start.html\index.html"), (Join-Path $buildOutput "start.html.html"), (Join-Path $buildOutput "start.html"))
   $androidEntry = $androidEntryCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $androidEntry) { throw "Photon static build did not emit the Android WebView route (expected start.html or start.html.html)" }
   $androidEntryPath = [IO.Path]::GetFullPath($androidEntry)
   $androidDestination = [IO.Path]::GetFullPath((Join-Path $buildOutput "start.html"))
-  if ($androidEntryPath -ne $androidDestination) { Copy-Item -LiteralPath $androidEntry -Destination $androidDestination -Force }
+  if ($androidEntryPath -ne $androidDestination -and -not (Test-Path $androidDestination -PathType Container)) {
+    Copy-Item -LiteralPath $androidEntry -Destination $androidDestination -Force
+  }
   if (Test-Path $webAssets) { Remove-Item -LiteralPath $webAssets -Recurse -Force }
   New-Item -ItemType Directory -Path $webAssets -Force | Out-Null
   Copy-Item -Path (Join-Path $buildOutput "*") -Destination $webAssets -Recurse -Force
@@ -114,6 +116,19 @@ Push-Location $mobileRoot
 try {
   if (-not (Test-Path (Join-Path $mobileRoot "node_modules\react-native-webview\package.json"))) {
     throw "Install mobile-app dependencies first (npm install)"
+  }
+
+  # Photon changed start.html from a file/directory during the static route
+  # packaging updates. Remove Gradle's stale merged copy before it collides
+  # with the current asset type.
+  $mergedPhotonAssets = Join-Path $mobileRoot "android\app\build\intermediates\assets\debug\mergeDebugAssets\photon"
+  if (Test-Path -LiteralPath $mergedPhotonAssets) {
+    $resolvedMergedPhotonAssets = [IO.Path]::GetFullPath($mergedPhotonAssets)
+    $resolvedAppBuild = [IO.Path]::GetFullPath((Join-Path $mobileRoot "android\app\build"))
+    if (-not $resolvedMergedPhotonAssets.StartsWith($resolvedAppBuild, [StringComparison]::OrdinalIgnoreCase)) {
+      throw "Refusing to remove a merged asset path outside the Android app build directory"
+    }
+    Remove-Item -LiteralPath $resolvedMergedPhotonAssets -Recurse -Force
   }
   
   npm.cmd run android

@@ -23,3 +23,10 @@ The script reads `tranym-app/.env`. Set `PHOTON_MODE=dev` to start Photon with V
 Set `PHOTON_MODE=static` to build Photon with SvelteKit's static adapter and copy its output into Android app assets. The mode defaults to `static`. Both modes launch the Android app after preparing Photon. The `mobile-app/app.config.js` file supplies Tranym's Android package identity while leaving the upstream `app.json` values intact.
 
 The existing standalone mobile app QR/Obsidion flow remains available through the original app entry point.
+
+# In case an emulator is preventing the start
+
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
+
+netstat -ano | findstr :5563
+taskkill /pid 21748 /F
